@@ -3,7 +3,7 @@
        class="track-item"
        [@fadeInUp]="i">
     <div class="rank">#{{i + 1}}</div>
-    <img [src]="track.album.images[0].url" [alt]="track.name">
+    <img [src]="track.album.images?.[0]?.url" [alt]="track.name">
     <div class="info">
       <h3>{{track.name}}</h3>
       <div class="artists">
@@ -14,7 +14,7 @@
       <div class="details">
         <span class="album">{{track.album.name}}</span>
         <span class="duration">{{formatDuration(track.duration_ms)}}</span>
-        <span class="popularity" [title]="'Popularity: ' + track.popularity + '%'">
+        <span class="popularity" *ngIf="track.popularity != null" [title]="'Popularity: ' + track.popularity + '%'">
           <i class="pi pi-chart-bar"></i>
           {{track.popularity}}%
         </span>

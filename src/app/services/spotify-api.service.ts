@@ -1,134 +1,57 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable, throwError } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
-import { SpotifyAuthService } from './spotify-auth.service';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 
+// Endpoints follow the Spotify Web API rules for development-mode apps (2026):
+// playlists are created via /me/playlists, contents live under /playlists/{id}/items,
+// and recommendations, audio features and artist top tracks are no longer available.
 @Injectable({
   providedIn: 'root'
 })
 export class SpotifyApiService {
   private baseUrl = 'https://api.spotify.com/v1';
 
-  constructor(
-    private http: HttpClient,
-    private auth: SpotifyAuthService
-  ) {}
-
-  private getHeaders(): HttpHeaders {
-    const token = localStorage.getItem('spotify_token_info');
-    if (token) {
-      const tokenInfo = JSON.parse(token);
-      return new HttpHeaders({
-        'Authorization': `Bearer ${tokenInfo.token}`
-      });
-    }
-    return new HttpHeaders();
-  }
+  constructor(private http: HttpClient) {}
 
   getUserProfile(): Observable<any> {
-    return this.http.get(`${this.baseUrl}/me`, {
-      headers: this.getHeaders()
-    });
+    return this.http.get(`${this.baseUrl}/me`);
   }
 
   getTopTracks(timeRange: string): Observable<any[]> {
     return this.http.get(`${this.baseUrl}/me/top/tracks`, {
-      headers: this.getHeaders(),
-      params: {
-        limit: '50',
-        time_range: timeRange
-      }
-    }).pipe(
-      map((response: any) => response.items)
-    );
+      params: { limit: '50', time_range: timeRange }
+    }).pipe(map((response: any) => response.items));
   }
 
   getTopArtists(timeRange: string): Observable<any[]> {
     return this.http.get(`${this.baseUrl}/me/top/artists`, {
-      headers: this.getHeaders(),
-      params: {
-        limit: '50',
-        time_range: timeRange
-      }
-    }).pipe(
-      map((response: any) => response.items)
-    );
+      params: { limit: '50', time_range: timeRange }
+    }).pipe(map((response: any) => response.items));
   }
 
-  createPlaylist(userId: string, name: string): Observable<any> {
-    return this.http.post(`${this.baseUrl}/users/${userId}/playlists`, {
+  createPlaylist(name: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/me/playlists`, {
       name,
       public: false,
       description: 'Created by Spotify Timeline Generator'
-    }, {
-      headers: this.getHeaders()
-    }).pipe(
-      catchError(error => {
-        console.error('Error creating playlist:', error);
-        return throwError(() => error);
-      })
-    );
-  }
-
-  addTracksToPlaylist(playlistId: string, trackUris: string[]): Observable<any> {
-    return this.http.post(
-      `${this.baseUrl}/playlists/${playlistId}/tracks`,
-      { uris: trackUris },
-      { headers: this.getHeaders() }
-    );
-  }
-
-  getTrackAudioFeatures(trackId: string): Observable<any> {
-    return this.http.get(`${this.baseUrl}/audio-features/${trackId}`, {
-      headers: this.getHeaders()
     });
   }
 
-  getRecommendations(params: {
-    seed_artists?: string[];
-    seed_tracks?: string[];
-    seed_genres?: string[];
-    limit?: number;
-    target_popularity?: number;
-    min_popularity?: number;
-  }): Observable<any> {
-    const queryParams = new HttpParams({
-      fromObject: {
-        limit: params.limit?.toString() || '20',
-        ...params.seed_artists ? { seed_artists: params.seed_artists.join(',') } : {},
-        ...params.seed_tracks ? { seed_tracks: params.seed_tracks.join(',') } : {},
-        ...params.seed_genres ? { seed_genres: params.seed_genres.join(',') } : {},
-        ...params.target_popularity ? { target_popularity: params.target_popularity.toString() } : {},
-        ...params.min_popularity ? { min_popularity: params.min_popularity.toString() } : {}
-      }
-    });
-
-    return this.http.get(`${this.baseUrl}/recommendations`, {
-      headers: this.getHeaders(),
-      params: queryParams
-    });
+  /** Adds tracks in chunks of 100, the API limit per request. */
+  async addTracksToPlaylist(playlistId: string, trackUris: string[]): Promise<void> {
+    for (let i = 0; i < trackUris.length; i += 100) {
+      await this.http.post(
+        `${this.baseUrl}/playlists/${playlistId}/items`,
+        { uris: trackUris.slice(i, i + 100) }
+      ).toPromise();
+    }
   }
 
-  getArtistTopTracks(artistId: string): Observable<any> {
-    return this.http.get(`${this.baseUrl}/artists/${artistId}/top-tracks`, {
-      headers: this.getHeaders(),
-      params: { market: 'from_token' }
-    }).pipe(
-      map((response: any) => response.tracks)
-    );
-  }
-
-  getArtist(artistId: string): Observable<any> {
-    return this.http.get(`${this.baseUrl}/artists/${artistId}`, {
-      headers: this.getHeaders()
-    });
-  }
-
-  getUniqueGenres(artists: any[]): string[] {
-    const allGenres = artists.reduce((acc: string[], artist) => {
-      return [...acc, ...(artist.genres || [])];
-    }, [] as string[]);
-    return Array.from(new Set(allGenres));
+  /** Stand-in for the removed artist top-tracks endpoint: the artist's first tracks in search. */
+  searchArtistTracks(artistName: string, limit = 5): Observable<any[]> {
+    return this.http.get(`${this.baseUrl}/search`, {
+      params: { q: `artist:"${artistName}"`, type: 'track', limit: String(limit) }
+    }).pipe(map((response: any) => response.tracks.items));
   }
 }
