@@ -22,7 +22,7 @@ export class CallbackComponent implements OnInit {
       })
       .catch((err: Error) => {
         console.error('Erro ao processar o callback do Spotify:', err.message);
-        this.router.navigate(['/error']); // Redireciona para uma página de erro, se necessário
+        this.router.navigate(['/']);
       });
   }
 
